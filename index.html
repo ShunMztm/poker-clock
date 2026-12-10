@@ -100,7 +100,7 @@ body.host #corner{display:none}
 #who .big b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:72px;line-height:1}
 </style>
 <div id="who"><div class="card">
-  <form id="whof"><label for="wn">名前を入れて、自分の席を確認</label><input id="wn" type="text" autocomplete="off" maxlength="40" placeholder="ローマ字で名前（例:Hiroto Matsui)><div class="err" id="whoerr"></div><div class="btns"><button type="button" id="whox">スキップ</button><button type="submit" class="pri">確認</button></div></form>
+  <form id="whof"><label for="wn">名前</label><input id="wn" type="text" autocomplete="off" maxlength="40" placeholder="ローマ字でフルネーム（例: Hiroto Matsui）"><div class="err" id="whoerr"></div><div class="btns"><button type="button" id="whox">スキップ</button><button type="submit" class="pri">確認</button></div></form>
   <div id="seat" hidden><div class="sn" id="sname"></div><div class="big"><div><span>テーブル</span><b id="stb"></b></div><div><span>シート</span><b id="sst"></b></div></div><div class="btns"><button type="button" id="seatback">別の名前</button><button type="button" id="seatok" class="pri">クロックを見る</button></div></div>
 </div></div>
 <div id="corner"><span id="vs">接続中…</span><button id="fs" type="button">全画面</button><button id="seatbtn" type="button">席を確認</button><button id="hostbtn" type="button">操作</button></div>
@@ -370,7 +370,7 @@ const auth = getAuth(app);
     st.entries = a.length; st.players = a.length; save();
   };
 
-  const showWho = () => { $('whof').hidden = false; $('seat').hidden = true; $('whoerr').textContent = ''; try { $('wn').value = localStorage.getItem('tc-name') || ''; } catch (e) {} $('who').classList.add('open'); };
+  const showWho = () => { $('whof').hidden = false; $('seat').hidden = true; $('whoerr').textContent = ''; $('wn').value = ''; $('who').classList.add('open'); };
   const hideWho = () => $('who').classList.remove('open');
   $('seatbtn').onclick = showWho;
   $('whox').onclick = hideWho;
@@ -383,7 +383,6 @@ const auth = getAuth(app);
     if (!seats.length) { $('whoerr').textContent = 'まだ席が決まっていません。少し待ってからもう一度試してください'; return; }
     const hit = seats.find(x => norm(x.n) === q);
     if (!hit) { $('whoerr').textContent = '名前が見つかりません。受付で登録した名前を入れてください'; return; }
-    try { localStorage.setItem('tc-name', $('wn').value.trim()); } catch (e2) {}
     $('sname').textContent = `${hit.n} さん`;
     $('stb').textContent = hit.t; $('sst').textContent = hit.s;
     $('whof').hidden = true; $('seat').hidden = false;
