@@ -82,7 +82,28 @@ body.host #corner{display:none}
 #msg.on{display:block}
 </style>
 <div id="msg" role="status" aria-live="polite"></div>
-<div id="corner"><span id="vs">接続中…</span><button id="fs" type="button">全画面</button><button id="hostbtn" type="button">操作</button></div>
+<style>
+#who{position:fixed;inset:0;z-index:6;background:rgba(4,16,12,.9);display:none;place-items:center;padding:16px}
+#who.open{display:grid}
+#who .card{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:24px;width:min(100%,380px);text-align:center}
+#who label{display:block;font-weight:700;margin-bottom:12px}
+#who input{width:100%;font:500 18px "Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:52px}
+#who .err{color:var(--hot);font-size:14px;min-height:1.5em;margin:8px 0}
+#who .btns{display:flex;gap:10px}
+#who button{flex:1;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:700 16px "Noto Sans JP",sans-serif;touch-action:manipulation;cursor:pointer}
+#who button.pri{background:#1e9e4f;border-color:#1e9e4f}
+#who input:focus-visible,#who button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#who .sn{font-size:20px;font-weight:700;margin-bottom:14px;overflow-wrap:anywhere}
+#who .big{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+#who .big div{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 6px}
+#who .big span{display:block;font-size:14px;color:var(--mute)}
+#who .big b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:72px;line-height:1}
+</style>
+<div id="who"><div class="card">
+  <form id="whof"><label for="wn">名前を入れて、自分の席を確認</label><input id="wn" type="text" autocomplete="off" maxlength="40" placeholder="受付で登録した名前"><div class="err" id="whoerr"></div><div class="btns"><button type="button" id="whox">スキップ</button><button type="submit" class="pri">確認</button></div></form>
+  <div id="seat" hidden><div class="sn" id="sname"></div><div class="big"><div><span>テーブル</span><b id="stb"></b></div><div><span>シート</span><b id="sst"></b></div></div><div class="btns"><button type="button" id="seatback">別の名前</button><button type="button" id="seatok" class="pri">クロックを見る</button></div></div>
+</div></div>
+<div id="corner"><span id="vs">接続中…</span><button id="fs" type="button">全画面</button><button id="seatbtn" type="button">席を確認</button><button id="hostbtn" type="button">操作</button></div>
 
 <style>
 #ctl{display:none;background:#08201a;border-top:1px solid var(--line);padding:16px max(16px,4vw) 24px}
@@ -99,6 +120,13 @@ body.host #ctl{display:block}
 #ctl input{width:5em;font:600 16px "Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px}
 #ctl p{margin:0;text-align:center}
 #ctl #msgin{width:min(100%,520px);flex:1 1 260px}
+#ctl textarea{width:min(100%,520px);flex:1 1 260px;font:500 16px/1.5 "Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px}
+#ctl .drawc{display:flex;flex-direction:column;gap:8px;align-items:center}
+#ctl #ncount{font-size:14px;color:var(--mute)}
+#seatlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;max-width:900px;margin:0 auto 12px}
+#seatlist .tb{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+#seatlist h3{margin:0 0 6px;font-size:15px}
+#seatlist ol{margin:0;padding-left:1.6em;font-size:15px}
 </style>
 <section id="ctl" aria-label="操作パネル">
   <div class="row">
@@ -115,6 +143,8 @@ body.host #ctl{display:block}
     <button id="disp" type="button">表示だけにする</button><button id="out" type="button">ログアウト</button>
   </div>
   <form class="row" id="msgf"><input id="msgin" type="text" maxlength="80" placeholder="お知らせ（例：ファイナルの席を発表します）" aria-label="お知らせ"><button type="submit">表示</button><button type="button" id="msgclr">消す</button></form>
+  <div class="row" id="drawrow"><textarea id="names" rows="5" placeholder="参加者の名前を1行に1人ずつ" aria-label="参加者の名前"></textarea><div class="drawc"><button type="button" id="drawbtn">席を抽選</button><span id="ncount">0人</span></div></div>
+  <div id="seatlist"></div>
   <p id="sync">同期に接続中…</p>
 </section>
 
@@ -307,6 +337,64 @@ const auth = getAuth(app);
     synced = true;
     render();
   }, err => { clearTimeout(to); setSync('同期エラー：' + String(err && (err.code || err.message) || '不明').slice(0, 80)); });
+  // ---- seats ----
+  let seats = [], armDraw = false, armDrawT = 0;
+  const norm = x => String(x).normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+  const renderSeats = () => {
+    const box = $('seatlist'); box.textContent = '';
+    const T = seats.reduce((m, x) => Math.max(m, x.t), 0);
+    for (let t = 1; t <= T; t++) {
+      const d = document.createElement('div'); d.className = 'tb';
+      const h = document.createElement('h3'); h.textContent = `テーブル${t}`; d.append(h);
+      const ol = document.createElement('ol');
+      seats.filter(x => x.t === t).sort((a, b) => a.s - b.s).forEach(x => { const li = document.createElement('li'); li.value = x.s; li.textContent = x.n; ol.append(li); });
+      d.append(ol); box.append(d);
+    }
+  };
+  const countNames = () => { const n = [...new Set($('names').value.split('\n').map(x => x.trim()).filter(Boolean))]; $('ncount').textContent = `${n.length}人`; return n; };
+  $('names').oninput = countNames;
+  $('drawbtn').onclick = async () => {
+    const names = countNames();
+    if (!names.length || !user) return;
+    if (!armDraw) {
+      armDraw = true; $('drawbtn').textContent = seats.length ? 'もう一度押すと引き直し' : 'もう一度押すと抽選'; $('drawbtn').classList.add('warn');
+      armDrawT = setTimeout(() => { armDraw = false; $('drawbtn').textContent = '席を抽選'; $('drawbtn').classList.remove('warn'); }, 3000);
+      return;
+    }
+    clearTimeout(armDrawT); armDraw = false; $('drawbtn').textContent = '席を抽選'; $('drawbtn').classList.remove('warn');
+    const a = names.slice();
+    for (let i = a.length - 1; i > 0; i--) { const r = new Uint32Array(1); crypto.getRandomValues(r); const j = r[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+    const T = Math.ceil(a.length / 9);
+    const arr = a.map((n, i) => ({n: n.slice(0, 40), t: i % T + 1, s: Math.floor(i / T) + 1}));
+    try { await set(dbRef(db, 'clock/seats'), arr); } catch (e) { setSync('席を保存できませんでした'); return; }
+    st.entries = a.length; st.players = a.length; save();
+  };
+
+  const showWho = () => { $('whof').hidden = false; $('seat').hidden = true; $('whoerr').textContent = ''; try { $('wn').value = localStorage.getItem('tc-name') || ''; } catch (e) {} $('who').classList.add('open'); };
+  const hideWho = () => $('who').classList.remove('open');
+  $('seatbtn').onclick = showWho;
+  $('whox').onclick = hideWho;
+  $('seatok').onclick = hideWho;
+  $('seatback').onclick = () => { $('whof').hidden = false; $('seat').hidden = true; $('wn').value = ''; $('wn').focus(); };
+  $('whof').onsubmit = e => {
+    e.preventDefault();
+    const q = norm($('wn').value);
+    if (!q) return;
+    if (!seats.length) { $('whoerr').textContent = 'まだ席が決まっていません。少し待ってからもう一度試してください'; return; }
+    const hit = seats.find(x => norm(x.n) === q);
+    if (!hit) { $('whoerr').textContent = '名前が見つかりません。受付で登録した名前を入れてください'; return; }
+    try { localStorage.setItem('tc-name', $('wn').value.trim()); } catch (e2) {}
+    $('sname').textContent = `${hit.n} さん`;
+    $('stb').textContent = hit.t; $('sst').textContent = hit.s;
+    $('whof').hidden = true; $('seat').hidden = false;
+  };
+  if (!document.body.classList.contains('host')) showWho();
+  onValue(dbRef(db, 'clock/seats'), snap => {
+    const v = snap.val();
+    const list = Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.values(v) : []);
+    seats = list.filter(x => x && typeof x.n === 'string').map(x => ({n: x.n.slice(0, 40), t: x.t | 0, s: x.s | 0}));
+    renderSeats();
+  });
 }
 </script>
 </body>
