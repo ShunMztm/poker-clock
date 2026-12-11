@@ -56,7 +56,7 @@ body.host #corner{display:none}
   <div id="ttl">KEIONY SUPER TURBO POKER TOURNAMENT</div>
   <div id="lv">レベル 1 / 5</div>
   <div id="time" class="num">20:00</div>
-  <div id="bl" class="num"><small>ブラインド</small>25 / 50</div>
+  <div id="bl" class="num"><small>ブラインド（アンティなし）</small>25 / 50</div>
   <div id="nx">次のレベル <b>50 / 100</b>（20分）</div>
   <div class="stats">
     <div class="stat"><span>残り人数</span><div class="num" id="pl">27<em>/ 27人</em></div></div>
@@ -100,8 +100,8 @@ body.host #corner{display:none}
 #who .big b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:72px;line-height:1}
 </style>
 <div id="who"><div class="card">
-  <form id="whof"><label for="wn">座席確認</label><input id="wn" type="text" autocomplete="off" maxlength="40" placeholder="生徒番号（例: 223035hm）"><div class="err" id="whoerr"></div><div class="btns"><button type="button" id="whox">スキップ</button><button type="submit" class="pri">確認</button></div></form>
-  <div id="seat" hidden><div class="sn" id="sname"></div><div class="big"><div><span>テーブル</span><b id="stb"></b></div><div><span>シート</span><b id="sst"></b></div></div><div class="btns"><button type="button" id="seatback">別の名前</button><button type="button" id="seatok" class="pri">クロックを見る</button></div></div>
+  <form id="whof"><label for="wn">ID</label><input id="wn" type="text" autocomplete="off" maxlength="20" placeholder="IDを入力（例: 226541kk）" autocapitalize="off" spellcheck="false"><div class="err" id="whoerr"></div><div class="btns"><button type="button" id="whox">スキップ</button><button type="submit" class="pri">確認</button></div></form>
+  <div id="seat" hidden><div class="sn" id="sname"></div><div class="big"><div><span>テーブル</span><b id="stb"></b></div><div><span>シート</span><b id="sst"></b></div></div><div class="btns"><button type="button" id="seatback">別のID</button><button type="button" id="seatok" class="pri">クロックを見る</button></div></div>
 </div></div>
 <div id="corner"><span id="vs">接続中…</span><button id="fs" type="button">全画面</button><button id="seatbtn" type="button">席を確認</button><button id="hostbtn" type="button">操作</button></div>
 
@@ -143,7 +143,6 @@ body.host #ctl{display:block}
     <button id="disp" type="button">表示だけにする</button><button id="out" type="button">ログアウト</button>
   </div>
   <form class="row" id="msgf"><input id="msgin" type="text" maxlength="80" placeholder="お知らせ（例：ファイナルの席を発表します）" aria-label="お知らせ"><button type="submit">表示</button><button type="button" id="msgclr">消す</button></form>
-  <div class="row" id="drawrow"><textarea id="names" rows="5" placeholder="参加者の名前を1行に1人ずつ" aria-label="参加者の名前"></textarea><div class="drawc"><button type="button" id="drawbtn">席を抽選</button><span id="ncount">0人</span></div></div>
   <div id="seatlist"></div>
   <p id="sync">同期に接続中…</p>
 </section>
@@ -165,7 +164,7 @@ body.host #ctl{display:block}
 <section id="sched" aria-label="ブラインド表">
   <h2>ブラインド表</h2>
   <table><thead><tr><th>レベル</th><th>時間</th><th class="r">ブラインド</th><th class="r">長さ</th></tr></thead><tbody id="rows"></tbody></table>
-  <p>スタート1,000点。60分の時点でチップ上位9人がファイナルへ（タイマーはここで自動で一時停止します）。90分の時点で4人以上残っていたらチップの多い順に順位を決めます。</p>
+  <p>スタート1,000点、アンティなし。50分の時点でチップ上位9人がファイナルへ（タイマーはここで自動で一時停止します）。90分の時点で4人以上残っていたらチップの多い順に順位を決めます。</p>
 </section>
 
 <script type="module">
@@ -188,8 +187,8 @@ const auth = getAuth(app);
 {
   const LV = [
     {sb:25, bb:50, m:20},
-    {sb:50, bb:100, m:20},
-    {sb:100, bb:200, m:20},
+    {sb:50, bb:100, m:15},
+    {sb:100, bb:200, m:15},
     {sb:150, bb:300, m:15},
     {sb:300, bb:600, m:15}
   ];
@@ -199,6 +198,7 @@ const auth = getAuth(app);
   const starts = []; let acc = 0;
   for (const l of LV) { starts.push(acc); acc += l.m * 60000; }
   const TOTAL = acc;
+  const BREAK = 50 * 60000;
 
   let st = {entries:27, players:27, elapsed:0, since:null, msg:'', msgAt:0, rev:0};
   let offset = 0, user = null;
@@ -217,10 +217,9 @@ const auth = getAuth(app);
   $('rows').innerHTML = LV.map((l, i) => {
     const a = starts[i] / 60000, b = a + l.m;
     const row = `<tr data-i="${i}"><td>${i + 1}</td><td>${a}〜${b}分</td><td class="r"><span class="num">${fmt(l.sb)} / ${fmt(l.bb)}</span></td><td class="r">${l.m}分</td></tr>`;
-    return row + (b === 60 ? '<tr class="cut"><td colspan="4">60分：チップ上位9人でファイナルテーブル</td></tr>' : '');
+    return row + (b === BREAK / 60000 ? '<tr class="cut"><td colspan="4">50分：チップ上位9人でファイナルテーブル</td></tr>' : '');
   }).join('');
   const rowEls = [...document.querySelectorAll('#rows tr[data-i]')];
-  const BREAK = 60 * 60000;
   const raw = () => st.elapsed + (st.since ? clock() - st.since : 0);
   const hitBreak = () => !!st.since && st.elapsed < BREAK && raw() >= BREAK;
   const atBreak = () => hitBreak() || (!st.since && st.elapsed === BREAK);
@@ -233,7 +232,7 @@ const auth = getAuth(app);
     const e = now(), done = e >= TOTAL, i = levelAt(Math.min(e, TOTAL - 1)), l = LV[i];
     const left = done ? 0 : starts[i] + l.m * 60000 - e;
     const s = Math.ceil(left / 1000);
-    $('lv').textContent = done ? '終了' : brk ? '60分：ファイナル判定のため一時停止中' : `レベル ${i + 1} / ${LV.length}` + (st.since ? '' : (e > 0 ? '（一時停止中）' : '（開始前）'));
+    $('lv').textContent = done ? '終了' : brk ? '50分：ファイナル判定のため一時停止中' : `レベル ${i + 1} / ${LV.length}` + (st.since ? '' : (e > 0 ? '（一時停止中）' : '（開始前）'));
     $('time').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
     $('time').classList.toggle('hot', !done && st.since && left <= 60000);
     $('bl').lastChild.textContent = `${fmt(l.sb)} / ${fmt(l.bb)}`;
@@ -338,7 +337,35 @@ const auth = getAuth(app);
     render();
   }, err => { clearTimeout(to); setSync('同期エラー：' + String(err && (err.code || err.message) || '不明').slice(0, 80)); });
   // ---- seats ----
-  let seats = [], armDraw = false, armDrawT = 0;
+  const seats = [
+    {n:'226541kk', t:1, s:1},
+    {n:'226007st', t:1, s:2},
+    {n:'226027yn', t:1, s:3},
+    {n:'225526dw', t:1, s:4},
+    {n:'223022ao', t:1, s:5},
+    {n:'224508yo', t:1, s:6},
+    {n:'225531sy', t:1, s:7},
+    {n:'224542hy', t:1, s:8},
+    {n:'225549bo', t:1, s:9},
+    {n:'226038fm', t:2, s:1},
+    {n:'226008hd', t:2, s:2},
+    {n:'224501sm', t:2, s:3},
+    {n:'224028dm', t:2, s:4},
+    {n:'225532ka', t:2, s:5},
+    {n:'223033km', t:2, s:6},
+    {n:'226020rw', t:2, s:7},
+    {n:'225539ko', t:2, s:8},
+    {n:'224023sk', t:2, s:9},
+    {n:'226514ts', t:3, s:1},
+    {n:'225513hi', t:3, s:2},
+    {n:'226504yl', t:3, s:3},
+    {n:'225010rh', t:3, s:4},
+    {n:'223036yh', t:3, s:5},
+    {n:'225553at', t:3, s:6},
+    {n:'223010ky', t:3, s:7},
+    {n:'225545yn', t:3, s:8},
+    {n:'226540kn', t:3, s:9}
+  ];
   const norm = x => String(x).normalize('NFKC').replace(/\s+/g, '').toLowerCase();
   const renderSeats = () => {
     const box = $('seatlist'); box.textContent = '';
@@ -351,25 +378,6 @@ const auth = getAuth(app);
       d.append(ol); box.append(d);
     }
   };
-  const countNames = () => { const n = [...new Set($('names').value.split('\n').map(x => x.trim()).filter(Boolean))]; $('ncount').textContent = `${n.length}人`; return n; };
-  $('names').oninput = countNames;
-  $('drawbtn').onclick = async () => {
-    const names = countNames();
-    if (!names.length || !user) return;
-    if (!armDraw) {
-      armDraw = true; $('drawbtn').textContent = seats.length ? 'もう一度押すと引き直し' : 'もう一度押すと抽選'; $('drawbtn').classList.add('warn');
-      armDrawT = setTimeout(() => { armDraw = false; $('drawbtn').textContent = '席を抽選'; $('drawbtn').classList.remove('warn'); }, 3000);
-      return;
-    }
-    clearTimeout(armDrawT); armDraw = false; $('drawbtn').textContent = '席を抽選'; $('drawbtn').classList.remove('warn');
-    const a = names.slice();
-    for (let i = a.length - 1; i > 0; i--) { const r = new Uint32Array(1); crypto.getRandomValues(r); const j = r[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
-    const T = Math.ceil(a.length / 9);
-    const arr = a.map((n, i) => ({n: n.slice(0, 40), t: i % T + 1, s: Math.floor(i / T) + 1}));
-    try { await set(dbRef(db, 'clock/seats'), arr); } catch (e) { setSync('席を保存できませんでした'); return; }
-    st.entries = a.length; st.players = a.length; save();
-  };
-
   const showWho = () => { $('whof').hidden = false; $('seat').hidden = true; $('whoerr').textContent = ''; $('wn').value = ''; $('who').classList.add('open'); };
   const hideWho = () => $('who').classList.remove('open');
   $('seatbtn').onclick = showWho;
@@ -380,20 +388,14 @@ const auth = getAuth(app);
     e.preventDefault();
     const q = norm($('wn').value);
     if (!q) return;
-    if (!seats.length) { $('whoerr').textContent = 'まだ席が決まっていません。少し待ってからもう一度試してください'; return; }
     const hit = seats.find(x => norm(x.n) === q);
-    if (!hit) { $('whoerr').textContent = '名前が見つかりません。受付で登録した名前を入れてください'; return; }
-    $('sname').textContent = `${hit.n} さん`;
+    if (!hit) { $('whoerr').textContent = 'IDが見つかりません。もう一度確認してください'; return; }
+    $('sname').textContent = hit.n;
     $('stb').textContent = hit.t; $('sst').textContent = hit.s;
     $('whof').hidden = true; $('seat').hidden = false;
   };
   if (!document.body.classList.contains('host')) showWho();
-  onValue(dbRef(db, 'clock/seats'), snap => {
-    const v = snap.val();
-    const list = Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.values(v) : []);
-    seats = list.filter(x => x && typeof x.n === 'string').map(x => ({n: x.n.slice(0, 40), t: x.t | 0, s: x.s | 0}));
-    renderSeats();
-  });
+  renderSeats();
 }
 </script>
 </body>
